@@ -12,6 +12,13 @@
             Articles
           </a>
         </li>
+        @if (authService.isAuthenticated()) {
+          <li role="none" class="hidden sm:flex">
+            <a routerLink="/chat" routerLinkActive="menu-active" role="menuitem" aria-label="Chat with Anthony's AI assistant">
+              Chat
+            </a>
+          </li>
+        }
         <li role="none" class="hidden lg:flex">
           <a routerLink="/about" routerLinkActive="menu-active" role="menuitem" aria-label="About Anthony">
             About

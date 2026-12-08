@@ -1,7 +1,8 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Header } from './components/header/header';
 import { Footer } from './components/footer/footer';
+import { AuthService } from './services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -9,6 +10,7 @@ import { Footer } from './components/footer/footer';
   templateUrl: './app.html'
 })
 export class App {
+  protected readonly authService = inject(AuthService);
   protected readonly title = signal('website');
 
   protected closeDrawer(): void {

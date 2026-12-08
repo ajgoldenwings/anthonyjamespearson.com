@@ -278,7 +278,7 @@ Each phase is a separate PR. About 4-5 working days of build plus the owner's da
 | 0. Decisions and data | Owner fills `data/` templates; enable Bedrock access (Nova needs no form) | Owner 2-4 h |
 | 1. Backend prototype | CDK C#: HTTP API + JWT authorizer, Lambda, counters + transcripts tables, log retention; `PersonaLoader` (bundle) and build script; CSP update; local Bedrock test script | 1-1.5 d |
 | 2. Persona quality | Fill persona, 20-question eval set, measure tokens per turn, recompute the daily cap, compare Micro and Lite | 0.5-1 d |
-| 3. Frontend | `/chat` page (standalone, signals, OnPush, a11y), guard, header link, AI label, quota and error messages, input counter, notice link | 1 d |
+| 3. Frontend (built on `feature/ai-chat-frontend`; set `chatApiUrl` in `website/src/environments/environment*.ts` to the `PersonaChatApiUrl` stack output before deploy) | `/chat` page (standalone, signals, OnPush, a11y), guard, header link, AI label, quota and error messages, input counter, notice link | 1 d |
 | 4. Cost and abuse controls | Daily/global caps, Budget + Action + SNS, reserved concurrency, alarms, optional classifier pre-filter | 0.5-1 d |
 | 5. Launch | Privacy page, owner transcript and deletion runbook, deploy with `npm run deploy`, smoke test, watch cost for 2 weeks, then optional move to private S3 | 0.5 d |
 
