@@ -36,7 +36,9 @@ describe('persona build', () => {
     expect(() => fm('mystery', 'x')).toThrow(/unknown type/);
     expect(() => parseFrontMatter('f.md', 'no front matter')).toThrow(/front matter/);
   });
-  it('the repo templates alone produce an empty persona', () => {
-    expect(collectFiles(join(__dirname, '../../../docs/spec-ai/data'))).toEqual([]);
+  it('the repo persona data compiles within the core token budget', () => {
+    const files = collectFiles(join(__dirname, '../../../docs/spec-ai/data'));
+    expect(files.length).toBeGreaterThan(0);
+    expect(buildBundle(files).coreTokens).toBeLessThanOrEqual(CORE_TOKEN_LIMIT);
   });
 });
