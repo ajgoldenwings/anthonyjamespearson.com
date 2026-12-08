@@ -6,8 +6,8 @@ export interface ConverseInput {
   messages: { role: 'user' | 'assistant'; content: { text: string }[] }[];
 }
 
-const MAX_SNIPPETS = 3;
-const SNIPPET_TOKEN_BUDGET = 1500;
+export const MAX_SNIPPETS = 3;
+export const SNIPPET_TOKEN_BUDGET = 1500;
 const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[a-z0-9#+.]{3,}/g) ?? []);
 
 /** Tier 2: keyword/tag match only, no embeddings. The user's text selects snippets but is never copied into them. */
