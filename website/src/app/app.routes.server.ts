@@ -14,6 +14,11 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
+    // Signed-in page: render in the browser only, so the server never prerenders it.
+    path: 'chat',
+    renderMode: RenderMode.Client,
+  },
+  {
     path: '**',
     renderMode: RenderMode.Prerender
   }

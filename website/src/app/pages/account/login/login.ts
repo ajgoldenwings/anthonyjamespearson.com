@@ -39,9 +39,9 @@ export class Login implements OnInit {
   }
 
   /** Only same-site paths are accepted, so the query parameter cannot redirect off-site. */
-  private safeReturnUrl(): string | null {
+  safeReturnUrl(): string | null {
     const url = this.route.snapshot.queryParamMap.get('returnUrl');
-    return url && url.startsWith('/') && !url.startsWith('//') && !url.includes('\\') ? url : null;
+    return url && url.startsWith('/') && !url.startsWith('//') && !/[\\\s\u0000-\u001f]/.test(url) ? url : null;
   }
 
   // Validate email format

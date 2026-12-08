@@ -5,7 +5,8 @@ import { AuthService } from './auth.service';
 import { environment } from '../../environments/environment';
 
 export const MAX_MESSAGE_CHARS = 500;
-export const MAX_HISTORY_ENTRIES = 6;
+/** Matches the server, which keeps only the 4 most recent history entries. */
+export const MAX_HISTORY_ENTRIES = 4;
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -32,7 +33,7 @@ export class ChatService {
   readonly hasMessages = computed(() => this.messages().length > 0);
   private conversationId: string | undefined;
 
-  /** Sends one message. History is the last 6 entries before it, kept in memory only. */
+  /** Sends one message. History is the last 4 entries before it, kept in memory only. */
   async send(text: string): Promise<boolean> {
     const message = text.trim();
     if (!message || message.length > MAX_MESSAGE_CHARS || this.loading()) return false;
@@ -88,13 +89,16 @@ export class ChatService {
     if (code === 'email_not_verified') return this.fail('Please verify your email address to use the chat.');
     if (code === 'assistant_resting') return this.fail("Anthony's assistant is resting, try again tomorrow.");
     if (status === 429) {
-      // The burst limit resets within a minute; anything longer is the daily or monthly limit.
-      const retry = (e as HttpErrorResponse).error?.retryAfterSeconds;
-      if (typeof retry === 'number' && retry <= 120) {
-        return this.fail('Too many messages. Please wait a moment and try again.');
+      // Only the Lambda's own `user_quota` code says which per-user limit was hit. Any other 429 is the API Gateway
+      // throttle shared by all callers: say "busy" and leave the quota display alone.
+      if (code !== 'user_quota') return this.fail('The chat is busy right now. Please try again in a moment.');
+      const kind = (e as HttpErrorResponse).error?.kind;
+      if (kind === 'daily') {
+        this.dailyRemaining.set(0);
+        return this.fail('Daily message limit reached. Please try again tomorrow.');
       }
-      this.dailyRemaining.set(0);
-      return this.fail('Daily message limit reached. Please try again tomorrow.');
+      if (kind === 'monthly') return this.fail('Monthly message limit reached. Please try again next month.');
+      return this.fail('Too many messages. Please wait a moment and try again.');
     }
     if (status === 409) return this.fail('Your previous message is still being answered. Please wait.');
     if (status === 400) return this.fail('That message could not be sent. Please shorten or reword it.');

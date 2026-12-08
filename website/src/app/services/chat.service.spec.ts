@@ -48,12 +48,12 @@ describe('ChatService', () => {
     expect(service.dailyRemaining()).toBe(7);
   });
 
-  it('sends only the last 6 history entries and reuses the conversation id', async () => {
+  it('sends only the last 4 history entries and reuses the conversation id', async () => {
     for (let i = 0; i < 4; i++) await ask(`q${i}`, r => r.flush(reply(`a${i}`)));
     let body: { history: unknown[]; conversationId?: string } | undefined;
     await ask('last', r => { body = r.request.body; r.flush(reply()); });
-    expect(body!.history).toHaveLength(6);
-    expect(body!.history[5]).toEqual({ role: 'assistant', text: 'a3' });
+    expect(body!.history).toHaveLength(4);
+    expect(body!.history[3]).toEqual({ role: 'assistant', text: 'a3' });
     expect(body!.conversationId).toBe('c1');
   });
 
@@ -69,15 +69,30 @@ describe('ChatService', () => {
     expect(service.messages()).toEqual([]);
   });
 
-  it('maps a long-lived 429 to the daily limit message', async () => {
-    await ask('a', r => r.flush({ error: 'user_quota', retryAfterSeconds: 40000 }, { status: 429, statusText: 'x' }));
+  it('maps a daily user_quota 429 to the daily limit message and zeroes the counter', async () => {
+    await ask('a', r => r.flush({ error: 'user_quota', kind: 'daily', retryAfterSeconds: 40000 }, { status: 429, statusText: 'x' }));
     expect(service.error()).toContain('Daily message limit reached');
     expect(service.dailyRemaining()).toBe(0);
   });
 
-  it('maps a burst 429 to a wait message', async () => {
-    await ask('a', r => r.flush({ error: 'user_quota', retryAfterSeconds: 30 }, { status: 429, statusText: 'x' }));
+  it('maps a monthly user_quota 429 to the monthly message and keeps the daily counter', async () => {
+    await ask('a', r => r.flush(reply('ok', 5)));
+    await ask('b', r => r.flush({ error: 'user_quota', kind: 'monthly', retryAfterSeconds: 900000 }, { status: 429, statusText: 'x' }));
+    expect(service.error()).toContain('Monthly message limit reached');
+    expect(service.dailyRemaining()).toBe(5);
+  });
+
+  it('maps a burst user_quota 429 to a wait message', async () => {
+    await ask('a', r => r.flush({ error: 'user_quota', kind: 'burst', retryAfterSeconds: 30 }, { status: 429, statusText: 'x' }));
     expect(service.error()).toContain('wait a moment');
+  });
+
+  it('maps an API Gateway throttle 429 (no error code) to a generic busy message and keeps the quota', async () => {
+    await ask('a', r => r.flush(reply('ok', 9)));
+    await ask('b', r => r.flush({ message: 'Too Many Requests' }, { status: 429, statusText: 'Too Many Requests' }));
+    expect(service.error()).toContain('busy');
+    expect(service.error()).not.toContain('Daily');
+    expect(service.dailyRemaining()).toBe(9);
   });
 
   it('maps assistant_resting', async () => {
