@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// Owner runbook: delete every chat transcript for one Cognito user (sub). Dry run unless --execute is given.
+//   scripts/delete-user-transcripts <sub> [--execute] [--table persona-chat-transcripts] [--region us-east-1]
+// Needs AWS credentials with dynamodb:Query and dynamodb:BatchWriteItem on the table, and `npm ci` done in lambda/persona-chat.
+const { createRequire } = require('node:module');
+const { join } = require('node:path');
+const { DynamoDBClient, QueryCommand, BatchWriteItemCommand } = createRequire(
+  join(__dirname, '../lambda/persona-chat/package.json'),
+)('@aws-sdk/client-dynamodb');
+
+const args = process.argv.slice(2);
+const flag = (name, dflt) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : dflt;
+};
+const execute = args.includes('--execute');
+const table = flag('--table', 'persona-chat-transcripts');
+const region = flag('--region', process.env.AWS_REGION || 'us-east-1');
+const sub = args.find((a, i) => !a.startsWith('--') && !['--table', '--region'].includes(args[i - 1]));
+
+if (!sub || !/^[A-Za-z0-9-]{8,64}$/.test(sub)) {
+  console.error('usage: scripts/delete-user-transcripts <cognito-sub> [--execute] [--table NAME] [--region R]');
+  process.exit(2);
+}
+
+async function main() {
+  const db = new DynamoDBClient({ region });
+  const keys = [];
+  let start;
+  do {
+    const out = await db.send(new QueryCommand({
+      TableName: table,
+      KeyConditionExpression: 'pk = :pk',
+      ExpressionAttributeValues: { ':pk': { S: `USER#${sub}` } },
+      ProjectionExpression: 'pk, sk',
+      ExclusiveStartKey: start,
+    }));
+    keys.push(...(out.Items ?? []));
+    start = out.LastEvaluatedKey;
+  } while (start);
+
+  console.log(`${keys.length} transcript item(s) for USER#${sub} in ${table} (${region})`);
+  if (!execute) {
+    console.log('dry run: nothing deleted. Re-run with --execute to delete.');
+    return;
+  }
+  let deleted = 0;
+  for (let i = 0; i < keys.length; i += 25) {
+    let batch = { [table]: keys.slice(i, i + 25).map((Key) => ({ DeleteRequest: { Key } })) };
+    for (let attempt = 0; Object.keys(batch).length > 0; attempt++) {
+      if (attempt > 5) throw new Error('BatchWriteItem kept returning unprocessed items; re-run to finish');
+      const out = await db.send(new BatchWriteItemCommand({ RequestItems: batch }));
+      batch = out.UnprocessedItems ?? {};
+      if (Object.keys(batch).length > 0) await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
+    }
+    deleted += Math.min(25, keys.length - i);
+  }
+  console.log(`deleted ${deleted} item(s)`);
+}
+
+main().catch((e) => {
+  console.error(`failed: ${e.name}: ${e.message}`);
+  process.exit(1);
+});
