@@ -1,6 +1,7 @@
 using Amazon.CDK;
 using Constructs;
 using Infrastructure.Constructs;
+using Infrastructure.Constructs.PersonaChatConstructs;
 
 namespace Infrastructure;
 
@@ -8,6 +9,7 @@ internal class InfrastructureStackProps : StackProps
 {
     public string Name;
     public string DomainName;
+    public string BudgetAlertEmail;
 }
 
 public class InfrastructureStack : Stack
@@ -21,23 +23,34 @@ public class InfrastructureStack : Stack
             DomainName = props.DomainName
         });
 
+        // Add CognitoConstruct instantiation
+        var cognitoConstruct = new CognitoConstruct(this, "CognitoConstruct", new CognitoConstructProps
+        {
+            Name = props.Name,
+            DomainName = props.DomainName
+        });
+
+        // AI persona chat backend. Created before the distribution because the CSP needs its API origin.
+        var personaChatConstruct = new PersonaChatConstruct(this, "PersonaChatConstruct", new PersonaChatConstructProps
+        {
+            Name = props.Name,
+            DomainName = props.DomainName,
+            UserPool = cognitoConstruct.UserPool,
+            UserPoolClient = cognitoConstruct.UserPoolClient,
+            BudgetAlertEmail = props.BudgetAlertEmail
+        });
+
         var distributionConstruct = new DistributionConstruct(this, "DistributionConstruct", new DistributionConstructProps
         {
             Bucket = bucketConstruct.Bucket,
-            DomainName = props.DomainName
+            DomainName = props.DomainName,
+            ChatApiOrigin = personaChatConstruct.ApiOrigin
         });
 
         _ = new BucketDeploymentConstruct(this, "BucketDeploymentConstruct", new BucketDeploymentConstructProps
         {
             Bucket = bucketConstruct.Bucket,
             distribution = distributionConstruct.distribution
-        });
-
-        // Add CognitoConstruct instantiation
-        var cognitoConstruct = new CognitoConstruct(this, "CognitoConstruct", new CognitoConstructProps
-        {
-            Name = props.Name,
-            DomainName = props.DomainName
         });
 
         // // Add DynamoDbConstruct instantiation
