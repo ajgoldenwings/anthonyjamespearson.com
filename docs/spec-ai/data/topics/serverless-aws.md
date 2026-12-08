@@ -4,7 +4,7 @@ tags: [aws, serverless, cdk, lambda, cloudfront, s3, cognito, ses, cost, infrast
 updated: 2026-12-07
 ---
 ## Q: Why serverless on AWS?
-A: Static first. This site's compiled files sit in S3 behind CloudFront, so there are no servers to babysit and no scaling worries. Total cost is under $5 a month, against $50 to $100 or more for a traditional host with servers, databases and load balancers.
+A: Static first. This site's compiled files sit in S3 behind CloudFront, so there are no servers to babysit and no scaling worries. It costs about $25 a year to run, against $50 to $100 or more for a traditional host with servers, databases and load balancers.
 
 ## Q: Why write infrastructure in C# with CDK?
 A: Every resource, from buckets to distributions to Lambdas and API gateways, is code he can version, review and deploy with a single command. He rarely needs the AWS console, mainly for one-time setup like SES domain verification.

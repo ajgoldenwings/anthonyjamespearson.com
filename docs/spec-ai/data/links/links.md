@@ -7,7 +7,7 @@ updated: 2026-12-07
 - About page: https://anthonyjamespearson.com/about
 - Articles: https://anthonyjamespearson.com/articles
 - Company: https://mountaintechnologiesllc.com
-- Mountain Taxes: https://taxes.mountaintechnologiesllc.com
+- Taxes site: https://taxes.anthonyjamespearson.com (also https://taxes.mountaintechnologiesllc.com)
 - TixFix: https://tixfix.ai/
 - GitHub: https://github.com/ajgoldenwings
 - This site's source code: https://github.com/ajgoldenwings/anthonyjamespearson.com
