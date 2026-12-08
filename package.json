@@ -6,7 +6,7 @@
     "start": "npm run start --if-present --prefix ./website",
     "build": "npm run build --if-present --prefix ./website",
     "build:website": "npm run build --prefix ./website",
-    "build:persona-chat": "npm ci --prefix ./lambda/persona-chat && npm run build --prefix ./lambda/persona-chat",
+    "build:persona-chat": "npm ci --prefix ./lambda/persona-chat && npm run build:release --prefix ./lambda/persona-chat",
     "test:persona-chat": "npm test --prefix ./lambda/persona-chat",
     "build:all": "npm run build:website && npm run build:persona-chat",
     "test": "echo \"Error: no test specified\" && exit 1",
