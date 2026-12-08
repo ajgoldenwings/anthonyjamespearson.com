@@ -135,3 +135,7 @@ This project is personal and proprietary. Please feel free to reach out for any 
 **Anthony James Pearson**
 - Website: [anthonyjamespearson.com](https://anthonyjamespearson.com)
 - GitHub: [@ajgoldenwings](https://github.com/ajgoldenwings)
+
+## Planned: AI persona chat
+
+See the [spec and data folders](./docs/spec-ai/README.md). Documentation only; not built yet.
