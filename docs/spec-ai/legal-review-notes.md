@@ -10,7 +10,7 @@ Not legal advice. These pages were drafted in plain English from `spec.md` and t
 ## Claims that must stay true in the implementation
 - Chat requires a signed-in user with a verified email.
 - Model is Amazon Nova Micro via Bedrock in us-east-1.
-- Bedrock model-invocation logging stays OFF, so the only copy of a chat is the DynamoDB transcript.
+- Bedrock model-invocation logging stays OFF, so the only copy of a chat is the DynamoDB transcript. Nothing in the stack enforces this account setting: check `aws bedrock get-model-invocation-logging-configuration` (no `loggingConfig`) before launch and after account changes.
 - Transcripts expire after 90 days (`TRANSCRIPT_TTL_DAYS`, `expiresAt` TTL). DynamoDB TTL can lag about 48 hours. Point-in-time recovery and on-demand backups stay off, or they would hold data past 90 days.
 - Transcripts are encrypted at rest. They hold user id (Cognito `sub`), timestamp, message and reply. No email or IP.
 - Only the owner can read transcripts. The chat Lambda role cannot read them.
@@ -18,7 +18,7 @@ Not legal advice. These pages were drafted in plain English from `spec.md` and t
 - CloudWatch logs hold metadata only (no message text).
 - Quota, rate limits and the monthly cost cap behave as the Terms describe.
 - AWS wording: the Privacy page paraphrases AWS's Bedrock data protection page (no training of AWS models, no distribution to third parties). Re-read that page before launch and after any model or region change.
-- The Privacy page tells users to request early deletion through the site's social media links. The owner must act on such requests (spec target: within 30 days) using the runbook script.
+- The Privacy page tells users to request early deletion through the site's social media links. The owner must act on such requests (spec target: within 30 days) using `scripts/delete-user-transcripts <sub>` (dry run by default; `--execute` deletes). See the runbook in `lambda/persona-chat/README.md`.
 
 ## Gaps found
 - The spec says deleting a Cognito account should also delete its transcripts. That is not implemented in the code on this branch, and the Privacy page does NOT promise it. Add the cascade, or keep the page as is.
