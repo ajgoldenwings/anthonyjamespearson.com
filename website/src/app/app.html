@@ -34,6 +34,16 @@
           Articles
         </a>
       </li>
+      @if (authService.isAuthenticated()) {
+        <li role="none">
+          <a routerLink="/chat" routerLinkActive="menu-active" role="menuitem" aria-label="Chat with Anthony's AI assistant" (click)="closeDrawer()">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-5 w-5" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM12 20.25c4.97 0 9-3.694 9-8.25S16.97 3.75 12 3.75 3 7.444 3 12c0 1.6.5 3.09 1.36 4.35L3.75 20.25l4.2-.9A9.8 9.8 0 0 0 12 20.25Z" />
+            </svg>
+            Chat
+          </a>
+        </li>
+      }
       <li role="none">
         <a routerLink="/about" routerLinkActive="menu-active" role="menuitem" aria-label="About Anthony" (click)="closeDrawer()">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-5 w-5">

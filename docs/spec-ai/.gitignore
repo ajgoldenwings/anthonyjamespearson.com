@@ -1,0 +1,8 @@
+# Raw exports and private material must never be committed.
+data/_private/
+*.csv
+*.zip
+Basic_LinkedInDataExport*
+Shares.csv
+Posts.csv
+Messages.csv

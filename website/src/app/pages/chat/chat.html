@@ -1,0 +1,80 @@
+<div class="container py-8 max-w-3xl">
+  <div class="flex items-center justify-between gap-2 mb-2">
+    <h1 class="text-2xl font-bold">Chat with Anthony's AI assistant</h1>
+    <button type="button" class="btn btn-sm btn-outline" (click)="newChat()" [disabled]="!chat.hasMessages() && !chat.error()">
+      New chat
+    </button>
+  </div>
+
+  <p class="text-sm mb-4 text-base-content/80" id="chat-notice">
+    AI assistant imitating Anthony, not Anthony. It can be wrong. Chats are stored for about 90 days.
+    <a routerLink="/privacy" fragment="ai-chat" class="link">Privacy</a> ·
+    <a routerLink="/terms" fragment="ai-chat" class="link">Terms</a>
+  </p>
+
+  <div
+    #log
+    role="log"
+    aria-live="polite"
+    aria-relevant="additions"
+    aria-label="Conversation"
+    tabindex="0"
+    class="bg-base-200 rounded-box p-4 h-[55vh] min-h-64 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  >
+    @if (!chat.hasMessages()) {
+      <p class="text-base-content/80">Ask about Anthony's work, articles, or this website.</p>
+    }
+    @for (m of chat.messages(); track $index) {
+      <div class="chat" [class.chat-end]="m.role === 'user'" [class.chat-start]="m.role === 'assistant'">
+        <div class="chat-header text-xs text-base-content/80">{{ m.role === 'user' ? 'You' : 'AI assistant' }}</div>
+        <!-- Interpolation escapes HTML; replies are shown as plain text. -->
+        <div
+          class="chat-bubble whitespace-pre-wrap break-words"
+          [class.chat-bubble-primary]="m.role === 'user'"
+        >{{ m.text }}</div>
+      </div>
+    }
+    @if (chat.loading()) {
+      <div class="chat chat-start" role="status">
+        <div class="chat-bubble">
+          <span class="sr-only">The assistant is typing…</span>
+          <span class="loading loading-dots loading-sm typing-dot" aria-hidden="true"></span>
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (chat.error(); as error) {
+    <div role="alert" class="alert alert-error mt-3">
+      <span>{{ error }}</span>
+      @if (chat.needsLogin()) {
+        <button type="button" class="btn btn-sm" (click)="signInAgain()">Sign in</button>
+      }
+    </div>
+  }
+
+  <form class="mt-3" (submit)="$event.preventDefault(); send()">
+    <label for="chat-input" class="label text-sm">Your message (Enter to send, Shift+Enter for a new line)</label>
+    <textarea
+      #input
+      id="chat-input"
+      class="textarea textarea-bordered w-full"
+      rows="3"
+      [formControl]="draft"
+      [attr.aria-invalid]="overLimit()"
+      aria-describedby="chat-count chat-notice"
+      (keydown)="onKeydown($event)"
+    ></textarea>
+    <div class="flex items-center justify-between gap-2 mt-2">
+      <div class="text-sm">
+        <span id="chat-count" [class.text-error]="overLimit()">{{ count() }}/{{ maxChars }}</span>
+        @if (chat.dailyRemaining() !== null) {
+          <span class="ms-3" data-testid="quota">{{ chat.dailyRemaining() }} messages left today</span>
+        }
+      </div>
+      <button type="submit" class="btn btn-primary" [disabled]="!canSend()">
+        @if (chat.loading()) { Sending… } @else { Send }
+      </button>
+    </div>
+  </form>
+</div>

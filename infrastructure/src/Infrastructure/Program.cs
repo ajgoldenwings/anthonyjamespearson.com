@@ -24,6 +24,7 @@ sealed class Program
         new InfrastructureStack(app, "Infrastructure-Stack-Id-" + stackName, new InfrastructureStackProps
         {
             DomainName = name,
+            BudgetAlertEmail = (string)app.Node.TryGetContext("budgetAlertEmail"),
             Env = new Amazon.CDK.Environment
             {
                 Account = string.IsNullOrEmpty(account) ? System.Environment.GetEnvironmentVariable("CDK_DEFAULT_ACCOUNT") : account,
@@ -41,6 +42,11 @@ sealed class Program
         if (string.IsNullOrEmpty(name))
         {
             throw new ArgumentException("The value {name} was not found. Sample: 'cdk deploy --context name={name}'");
+        }
+
+        if (!Directory.Exists("./lambda/persona-chat/dist"))
+        {
+            throw new DirectoryNotFoundException("The folder './lambda/persona-chat/dist' does not exist. Run 'npm run build:persona-chat' first.");
         }
 
         if (!Directory.Exists("./website/dist/website/browser"))

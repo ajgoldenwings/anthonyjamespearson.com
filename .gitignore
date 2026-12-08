@@ -2,3 +2,8 @@
 **/cdk.out/*
 cdk.context.json
 node_modules/*
+# Raw exports and private persona material (the repo is public)
+persona/_private/
+persona/**/*.csv
+docs/spec-ai/**/*.csv
+*export*.zip

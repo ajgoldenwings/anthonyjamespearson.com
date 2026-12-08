@@ -38,6 +38,12 @@ export class Login implements OnInit {
     });
   }
 
+  /** Only same-site paths are accepted, so the query parameter cannot redirect off-site. */
+  safeReturnUrl(): string | null {
+    const url = this.route.snapshot.queryParamMap.get('returnUrl');
+    return url && url.startsWith('/') && !url.startsWith('//') && !/[\\\s\u0000-\u001f]/.test(url) ? url : null;
+  }
+
   // Validate email format
   validateEmail(): void {
     const emailValue = this.email();
@@ -87,7 +93,7 @@ export class Login implements OnInit {
 
     if (result.success) {
       console.log('✅ Login successful, redirecting to settings...');
-      this.router.navigate(['/account/settings']);
+      this.router.navigateByUrl(this.safeReturnUrl() ?? '/account/settings');
     } else {
       console.log('❌ Login failed:', result.message);
       this.errorMessage.set(result.message);

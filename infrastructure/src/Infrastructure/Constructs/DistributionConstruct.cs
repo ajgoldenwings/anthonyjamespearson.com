@@ -15,6 +15,8 @@ internal class DistributionConstructProps : IStackProps
 {
     public Bucket Bucket;
     public string DomainName;
+    /// <summary>Origin of the persona chat HTTP API, added to the CSP connect-src.</summary>
+    public string ChatApiOrigin;
 }
 
 public class DistributionConstruct : Construct
@@ -42,6 +44,8 @@ public class DistributionConstruct : Construct
                 Validation = CertificateValidation.FromDns(hostedZone)
             });
 
+        var chatApiOrigin = string.IsNullOrEmpty(props.ChatApiOrigin) ? "" : props.ChatApiOrigin + " ";
+
         var s3BucketOrigin = S3BucketOrigin.WithOriginAccessControl(props.Bucket);
 
         // Create a Response Headers Policy with Content-Security-Policy
@@ -54,7 +58,7 @@ public class DistributionConstruct : Construct
                 {
                     ContentSecurityPolicy = new ResponseHeadersContentSecurityPolicy
                     {
-                        ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com https://www.google-analytics.com https://www.googletagmanager.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';",
+                        ContentSecurityPolicy = $"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com {chatApiOrigin}https://www.google-analytics.com https://www.googletagmanager.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';",
                         Override = true
                     },
                     StrictTransportSecurity = new ResponseHeadersStrictTransportSecurity

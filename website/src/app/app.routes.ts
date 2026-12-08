@@ -11,6 +11,7 @@ import { ForgotPassword } from './pages/account/forgot-password/forgot-password'
 import { ResetPassword } from './pages/account/reset-password/reset-password';
 import { Settings } from './pages/account/settings/settings';
 import { VerificationSuccess } from './pages/account/verification-success/verification-success';
+import { authGuard } from './guards/auth.guard';
 import { articleTitleResolver } from './resolvers/article-title.resolver';
 
 export const routes: Routes = [
@@ -24,6 +25,12 @@ export const routes: Routes = [
   },
   { path: 'privacy', component: Privacy, title: "Anthony – Privacy Policy" },
   { path: 'terms', component: Terms, title: "Anthony – Terms and Conditions" },
+  {
+    path: 'chat',
+    loadComponent: () => import('./pages/chat/chat').then(m => m.Chat),
+    canActivate: [authGuard],
+    title: "Anthony – Chat"
+  },
   { path: 'account/login', component: Login, title: "Anthony – Login" },
   { path: 'account/signup', component: Signup, title: "Anthony – Sign Up" },
   { path: 'account/forgot-password', component: ForgotPassword, title: "Anthony – Forgot Password" },

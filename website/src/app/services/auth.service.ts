@@ -218,6 +218,10 @@ export class AuthService {
     }
   }
 
+  getAccessToken(): string | null {
+    return this.accessToken();
+  }
+
   signOut(): void {
     this.accessToken.set(null);
     this.currentUser.set(null);
