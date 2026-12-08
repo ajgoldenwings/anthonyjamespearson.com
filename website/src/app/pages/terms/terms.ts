@@ -1,9 +1,11 @@
 import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-terms',
+  imports: [RouterLink],
   templateUrl: './terms.html',
 })
 export class Terms {
-  lastUpdated: string = 'February 15, 2026';
+  lastUpdated: string = 'December 7, 2026';
 }

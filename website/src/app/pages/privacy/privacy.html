@@ -22,6 +22,7 @@
       <ul>
         <li><strong>Account Information:</strong> When you create an account, we collect your email address and password (securely hashed)</li>
         <li><strong>Analytics:</strong> Google Analytics collects anonymous usage statistics to help improve the site experience</li>
+        <li><strong>AI Chat:</strong> If you use the AI chat, we collect your messages and the assistant's replies (see the AI Chat section below)</li>
       </ul>
     </section>
 
@@ -33,6 +34,7 @@
       <ul>
         <li>Providing and managing your account access</li>
         <li>Sending account verification and password reset emails</li>
+        <li>Providing the AI chat, limiting its use to prevent abuse, and improving the assistant</li>
         <li>Understanding how visitors use our website</li>
         <li>Improving website performance and content</li>
         <li>Analyzing traffic patterns</li>
@@ -54,6 +56,24 @@
       <ul>
         <li><strong>AWS Cognito:</strong> For secure authentication and account management</li>
         <li><strong>Google Analytics:</strong> For anonymous usage statistics</li>
+        <li><strong>Amazon Web Services (Amazon Bedrock and Amazon DynamoDB):</strong> To generate and store AI chat replies (see the AI Chat section below)</li>
+      </ul>
+    </section>
+
+    <section id="ai-chat" aria-labelledby="ai-chat-heading">
+      <h2 id="ai-chat-heading">AI Chat</h2>
+      <p>
+        The AI chat is available only to signed-in users with a verified email address. It is an AI assistant that
+        imitates my voice. It is not me, and it can be wrong.
+      </p>
+      <ul>
+        <li><strong>What we collect:</strong> Your messages, the assistant's replies, your account ID and a timestamp. We do not store your email address or IP address with the chat.</li>
+        <li><strong>Where it goes:</strong> Your messages are sent to Amazon Bedrock, using the Amazon Nova Micro model, in the AWS US East (N. Virginia, us-east-1) region to generate replies. AWS states that Amazon Bedrock does not store or log your prompts and completions and does not use them to train AWS models or distribute them to third parties; see AWS's <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html" rel="noopener" target="_blank">Amazon Bedrock data protection documentation<span class="sr-only"> (opens in a new tab)</span></a> for its exact terms.</li>
+        <li><strong>How long we keep it:</strong> Chats are stored in Amazon DynamoDB, encrypted at rest, for about 90 days and then deleted automatically. Deletion can take up to a couple of days after the 90 days end.</li>
+        <li><strong>Who can read it:</strong> Only I can. I may read chats to prevent abuse and to improve the assistant.</li>
+        <li><strong>Usage counters:</strong> We keep per-user and daily usage counts to enforce limits and prevent abuse. These are kept only briefly.</li>
+        <li><strong>Deletion:</strong> To have your chats deleted before 90 days, contact me through the social media links on this site.</li>
+        <li><strong>Please do not enter</strong> sensitive personal information, passwords or other secrets, or other people's private information.</li>
       </ul>
     </section>
 
@@ -63,7 +83,7 @@
         This website uses cookies for:
       </p>
       <ul>
-        <li><strong>Authentication:</strong> Storing your login session to keep you signed in</li>
+        <li><strong>Authentication:</strong> Storing your login session to keep you signed in (the sign-in token is kept in your browser's local storage, which the AI chat uses to identify you)</li>
         <li><strong>Analytics:</strong> Google Analytics tracking (can be disabled in your browser settings)</li>
       </ul>
     </section>
