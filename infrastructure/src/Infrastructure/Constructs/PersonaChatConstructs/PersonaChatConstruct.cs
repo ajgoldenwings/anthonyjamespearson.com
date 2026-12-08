@@ -4,8 +4,12 @@ using Amazon.CDK.AWS.Apigatewayv2;
 using Amazon.CDK.AwsApigatewayv2Authorizers;
 using Amazon.CDK.AwsApigatewayv2Integrations;
 using Amazon.CDK.AWS.Budgets;
+using Amazon.CDK.AWS.CloudWatch;
+using Amazon.CDK.AWS.CloudWatch.Actions;
 using Amazon.CDK.AWS.Cognito;
 using Amazon.CDK.AWS.DynamoDB;
+using Amazon.CDK.AWS.Events;
+using LambdaFunction = Amazon.CDK.AWS.Events.Targets.LambdaFunction;
 using Amazon.CDK.AWS.IAM;
 using Amazon.CDK.AWS.Lambda;
 using Amazon.CDK.AWS.Logs;
@@ -34,9 +38,21 @@ public class PersonaChatConstruct : Construct
     // Nova Micro on demand. The Lambda reads MODEL_ID from env, and IAM is scoped to this exact model.
     private const string ModelId = "amazon.nova-micro-v1:0";
 
-    // Global daily cap: floor(4.00 / 31 / cost_per_turn). cost_per_turn ~= $0.000176 -> 650 turns/day
-    // (about $3.55/month of model spend). Recompute in Phase 2 with measured tokens per turn (spec section 9).
-    private const int GlobalDailyCap = 650;
+    // Cost constants. Keep in sync with lambda/persona-chat/src/budget.ts (a test compares them).
+    // Worst-case cost per turn = MaxInputTokens x input price + MaxOutputTokens x output price. The persona build fails
+    // when the worst-case input exceeds MaxInputTokens. Prices are Nova Micro on demand in nano-dollars per token
+    // ($0.035 and $0.14 per 1M tokens). 6,000 x 35 + 300 x 140 = 252,000 nano-dollars = $0.000252 per turn.
+    private const int MaxInputTokens = 6000;
+    private const int MaxOutputTokens = 300;
+    private const long InputNanoUsdPerToken = 35;
+    private const long OutputNanoUsdPerToken = 140;
+    private const long ModelBudgetNanoUsd = 4_000_000_000; // $4.00 of the $5 budget; $1 is left for infra and error
+    private const int BudgetDays = 31;
+
+    // Global daily cap = floor($4.00 / 31 days / worst-case cost per turn) = floor(4e9 / 31 / 252,000) = 512 turns/day,
+    // so even a day at the cap with the largest allowed prompts stays within the $4 model share (spec section 9).
+    private const int GlobalDailyCap =
+        (int)(ModelBudgetNanoUsd / BudgetDays / (MaxInputTokens * InputNanoUsdPerToken + MaxOutputTokens * OutputNanoUsdPerToken));
 
     public string ApiOrigin { get; }
 
@@ -115,7 +131,7 @@ public class PersonaChatConstruct : Construct
             Environment = new Dictionary<string, string>
             {
                 { "MODEL_ID", ModelId },
-                { "MAX_TOKENS", "300" },
+                { "MAX_TOKENS", MaxOutputTokens.ToString() },
                 { "COUNTERS_TABLE", countersTable.TableName },
                 { "TRANSCRIPTS_TABLE", transcriptsTable.TableName },
                 { "COGNITO_CLIENT_ID", props.UserPoolClient.UserPoolClientId },
@@ -176,7 +192,7 @@ public class PersonaChatConstruct : Construct
             Description = "Persona chat API URL"
         });
 
-        AddBudget(props, role);
+        AddBudget(props, role, function);
     }
 
     private Table NewTable(string id, string name, string partitionKey, string sortKey)
@@ -199,9 +215,11 @@ public class PersonaChatConstruct : Construct
     /// $5/month Bedrock budget: email alerts at 50/80/100% actual and 100% forecast through SNS, plus an automatic
     /// Budget Action at 100% that attaches a deny bedrock:InvokeModel policy to the Lambda role (spec section 9).
     /// Budgets lag by hours, so the DynamoDB global cap is the real-time stop.
-    /// Re-enable manually: detach policy persona-chat-deny-bedrock from the Lambda role.
+    /// Re-enable: a rule detaches policy persona-chat-deny-bedrock from the Lambda role on the 1st of each month
+    /// (00:15 UTC, after the budget resets). To re-enable earlier, detach it by hand (lambda/persona-chat/README.md).
+    /// Also adds an alarm on Lambda errors to the same SNS topic.
     /// </summary>
-    private void AddBudget(PersonaChatConstructProps props, Role lambdaRole)
+    private void AddBudget(PersonaChatConstructProps props, Role lambdaRole, Function chatFunction)
     {
         if (string.IsNullOrWhiteSpace(props.BudgetAlertEmail))
         {
@@ -225,6 +243,17 @@ public class PersonaChatConstruct : Construct
                 ["StringEquals"] = new Dictionary<string, object> { ["aws:SourceAccount"] = Stack.Of(this).Account }
             }
         }));
+
+        var errorsAlarm = new Alarm(this, "ErrorsAlarm", new AlarmProps
+        {
+            AlarmName = "persona-chat-errors",
+            Metric = chatFunction.MetricErrors(new MetricOptions { Period = Duration.Minutes(5), Statistic = "Sum" }),
+            Threshold = 1,
+            EvaluationPeriods = 1,
+            ComparisonOperator = ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            TreatMissingData = TreatMissingData.NOT_BREACHING
+        });
+        errorsAlarm.AddAlarmAction(new SnsAction(topic));
 
         object[] Notifications()
         {
@@ -326,5 +355,78 @@ public class PersonaChatConstruct : Construct
             }
         });
         action.AddDependency(budget);
+
+        AddMonthlyReset(lambdaRole, denyPolicy);
+    }
+
+    /// <summary>
+    /// On the 1st (00:15 UTC) a tiny Lambda detaches the deny policy, so the chat comes back with the new budget month.
+    /// Its role can only call iam:DetachRolePolicy on the chat role with that one policy ARN.
+    /// </summary>
+    private void AddMonthlyReset(Role lambdaRole, ManagedPolicy denyPolicy)
+    {
+        var logGroup = new LogGroup(this, "ResetLogGroup", new LogGroupProps
+        {
+            LogGroupName = "/aws/lambda/persona-chat-budget-reset",
+            Retention = RetentionDays.TWO_WEEKS,
+            RemovalPolicy = RemovalPolicy.DESTROY
+        });
+
+        var resetRole = new Role(this, "ResetRole", new RoleProps
+        {
+            AssumedBy = new ServicePrincipal("lambda.amazonaws.com"),
+            InlinePolicies = new Dictionary<string, PolicyDocument>
+            {
+                ["reset"] = new PolicyDocument(new PolicyDocumentProps
+                {
+                    Statements =
+                    [
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["logs:CreateLogStream", "logs:PutLogEvents"],
+                            Resources = [logGroup.LogGroupArn, $"{logGroup.LogGroupArn}:*"]
+                        }),
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["iam:DetachRolePolicy"],
+                            Resources = [lambdaRole.RoleArn],
+                            Conditions = new Dictionary<string, object>
+                            {
+                                ["ArnEquals"] = new Dictionary<string, object> { ["iam:PolicyARN"] = denyPolicy.ManagedPolicyArn }
+                            }
+                        })
+                    ]
+                })
+            }
+        });
+
+        var reset = new Function(this, "ResetFunction", new FunctionProps
+        {
+            FunctionName = "persona-chat-budget-reset",
+            Runtime = Runtime.NODEJS_24_X,
+            Handler = "index.handler",
+            Role = resetRole,
+            Timeout = Duration.Seconds(10),
+            LogGroup = logGroup,
+            Environment = new Dictionary<string, string>
+            {
+                { "ROLE_NAME", lambdaRole.RoleName },
+                { "POLICY_ARN", denyPolicy.ManagedPolicyArn }
+            },
+            Code = Code.FromInline(
+                "const { IAMClient, DetachRolePolicyCommand } = require('@aws-sdk/client-iam');\n" +
+                "exports.handler = async () => {\n" +
+                "  try {\n" +
+                "    await new IAMClient({}).send(new DetachRolePolicyCommand({ RoleName: process.env.ROLE_NAME, PolicyArn: process.env.POLICY_ARN }));\n" +
+                "    console.log('detached');\n" +
+                "  } catch (e) { if (e.name !== 'NoSuchEntityException') throw e; console.log('not attached'); }\n" +
+                "};")
+        });
+
+        _ = new Rule(this, "ResetRule", new RuleProps
+        {
+            Schedule = Schedule.Cron(new CronOptions { Minute = "15", Hour = "0", Day = "1" }),
+            Targets = [new LambdaFunction(reset)]
+        });
     }
 }
