@@ -65,8 +65,10 @@ describe('persona build', () => {
   it('accepts normal prose, links, and angle brackets inside code', () => {
     expect(() => fm('bio', 'I like [my site](https://example.com), a < b, and `Array<string>`.\n\n```ts\nconst x: Map<a, b>;\n```')).not.toThrow();
   });
-  it('the repo templates alone produce an empty persona', () => {
-    expect(collectFiles(join(__dirname, '../../../docs/spec-ai/data'))).toEqual([]);
+  it('the repo persona data compiles within the total input token budget', () => {
+    const files = collectFiles(join(__dirname, '../../../docs/spec-ai/data'));
+    expect(files.length).toBeGreaterThan(0);
+    expect(() => buildBundle(files)).not.toThrow();
   });
 });
 
