@@ -3,8 +3,11 @@ import type { Config } from './config';
 
 export type QuotaFailure = 'in_flight' | 'burst' | 'user_quota' | 'global_cap';
 
+/** Which per-user limit a `user_quota` rejection hit. */
+export type QuotaScope = 'daily' | 'monthly';
+
 export class QuotaError extends Error {
-  constructor(public readonly kind: QuotaFailure, public readonly retryAfterSeconds = 60) {
+  constructor(public readonly kind: QuotaFailure, public readonly retryAfterSeconds = 60, public readonly scope?: QuotaScope) {
     super(kind);
   }
 }
@@ -112,8 +115,10 @@ export class QuotaStore {
   async reserve(sub: string, now = new Date()): Promise<Reservation> {
     const k = counterKeys(sub, now);
     const done: string[] = [];
+    // Empty `done` first, so the outer catch cannot refund the same keys a second time (double refund).
+    const giveBack = (): Promise<unknown> => Promise.allSettled(done.splice(0).map((pk) => this.drop(pk)));
     const fail = async (err: QuotaError): Promise<never> => {
-      await Promise.all(done.map((pk) => this.drop(pk)));
+      await giveBack();
       throw err;
     };
     const step = async (pk: string, max: number, ttl: number): Promise<number | undefined> => {
@@ -124,9 +129,9 @@ export class QuotaStore {
     try {
       if ((await step(k.minute, this.cfg.minuteUserCap, 600)) === undefined) await fail(new QuotaError('burst', 60 - now.getUTCSeconds()));
       const day = await step(k.day, this.cfg.dailyUserCap, 3 * 86400);
-      if (day === undefined) await fail(new QuotaError('user_quota', secondsToUtcMidnight(now)));
+      if (day === undefined) await fail(new QuotaError('user_quota', secondsToUtcMidnight(now), 'daily'));
       const month = await step(k.month, this.cfg.monthlyUserCap, 40 * 86400);
-      if (month === undefined) await fail(new QuotaError('user_quota', secondsToUtcMidnight(now)));
+      if (month === undefined) await fail(new QuotaError('user_quota', secondsToUtcMonthStart(now), 'monthly'));
       if ((await step(k.global, this.cfg.globalDailyCap, 3 * 86400)) === undefined) await fail(new QuotaError('global_cap', secondsToUtcMidnight(now)));
       return {
         dailyRemaining: this.cfg.dailyUserCap - day!,
@@ -134,7 +139,7 @@ export class QuotaStore {
         counterKeys: done,
       };
     } catch (e) {
-      if (!(e instanceof QuotaError)) await Promise.allSettled(done.map((pk) => this.drop(pk)));
+      if (!(e instanceof QuotaError)) await giveBack();
       throw e;
     }
   }
@@ -147,5 +152,10 @@ export class QuotaStore {
 
 function secondsToUtcMidnight(now: Date): number {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
+}
+
+function secondsToUtcMonthStart(now: Date): number {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
   return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
-import { QuotaError, QuotaStore } from '../src/quota';
+import { counterKeys, QuotaError, QuotaStore } from '../src/quota';
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { FakeDb } from './helpers';
 
@@ -15,7 +15,45 @@ const kind = async (p: Promise<unknown>) => p.then(() => 'ok', (e) => (e instanc
 describe('QuotaStore', () => {
   it('defaults match the spec caps', () => {
     const c = loadConfig({});
-    expect([c.dailyUserCap, c.monthlyUserCap, c.minuteUserCap, c.globalDailyCap]).toEqual([20, 200, 3, 650]);
+    expect([c.dailyUserCap, c.monthlyUserCap, c.minuteUserCap, c.globalDailyCap]).toEqual([20, 200, 3, 512]);
+  });
+  it('clamps MAX_TOKENS to 512 and derives the global cap from it', () => {
+    expect(loadConfig({ MAX_TOKENS: '100000' }).maxTokens).toBe(512);
+    expect(loadConfig({ MAX_TOKENS: '100' }).globalDailyCap).toBeGreaterThan(512);
+    expect(loadConfig({ GLOBAL_DAILY_CAP: '7' }).globalDailyCap).toBe(7);
+  });
+  it('refunds each counter once when a later step fails with a non-conditional DynamoDB error (no double refund)', async () => {
+    const db = new FakeDb();
+    const cfg = loadConfig({ COUNTERS_TABLE: 'c', GLOBAL_DAILY_CAP: '1' });
+    const q = new QuotaStore(db as unknown as DynamoDBClient, cfg);
+    await q.reserve('other', T); // fills the global counter
+    const k = counterKeys('u', T);
+    db.counters.set(k.minute, { count: 1 }); // a concurrent turn of the same user already holds one count
+    db.counters.set(k.month, { count: 1 });
+    const real = db.send.bind(db);
+    let failed = false;
+    db.send = async (cmd: any) => {
+      if (!failed && cmd.input.UpdateExpression.includes('- :one') && cmd.input.Key.pk.S === k.day) {
+        failed = true;
+        throw new Error('ProvisionedThroughputExceeded');
+      }
+      return real(cmd);
+    };
+    expect(await kind(q.reserve('u', T))).toBe('global_cap');
+    // minute and month went to 2 and were refunded once, back to 1 (a double refund would leave 0)
+    expect(db.counters.get(k.minute)!.count).toBe(1);
+    expect(db.counters.get(k.month)!.count).toBe(1);
+  });
+  it('tells daily from monthly user_quota', async () => {
+    const d = setup({ MINUTE_USER_CAP: '100', DAILY_USER_CAP: '1' });
+    await d.q.reserve('u', T);
+    const daily = await d.q.reserve('u', T).catch((e) => e);
+    expect(daily).toMatchObject({ kind: 'user_quota', scope: 'daily' });
+    const m = setup({ MINUTE_USER_CAP: '100', MONTHLY_USER_CAP: '1' });
+    await m.q.reserve('u', T);
+    const monthly = await m.q.reserve('u', T).catch((e) => e);
+    expect(monthly).toMatchObject({ kind: 'user_quota', scope: 'monthly' });
+    expect(monthly.retryAfterSeconds).toBeGreaterThan(86400);
   });
   it('reports remaining quota', async () => {
     const { q } = setup();

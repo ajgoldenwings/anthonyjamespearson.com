@@ -134,7 +134,9 @@ export async function handle(event: HttpEvent, d: Deps): Promise<HttpResult> {
         case 'global_cap':
           return err(503, 'assistant_resting', RESTING);
         default:
+          // `kind` lets the frontend tell a per-user limit from an API Gateway throttle (which has no `error` code).
           return err(429, 'user_quota', e.kind === 'burst' ? 'Too many messages, slow down.' : 'Message limit reached.', {
+            kind: e.kind === 'burst' ? 'burst' : e.scope,
             retryAfterSeconds: e.retryAfterSeconds,
           });
       }

@@ -55,7 +55,7 @@ describe('handler', () => {
     for (let i = 0; i < 20; i++) expect((await handle(event({ message: 'hi' }), a.deps)).statusCode).toBe(200);
     const r = await handle(event({ message: 'hi' }), a.deps);
     expect(r.statusCode).toBe(429);
-    expect(json(r)).toMatchObject({ error: 'user_quota' });
+    expect(json(r)).toMatchObject({ error: 'user_quota', kind: 'daily' });
     expect(json(r).retryAfterSeconds).toBeGreaterThan(0);
 
     const b = makeDeps({ env: { GLOBAL_DAILY_CAP: '1' } });
@@ -63,6 +63,16 @@ describe('handler', () => {
     const g = await handle(event({ message: 'hi' }, { sub: 'u2', email_verified: true }), b.deps);
     expect(g.statusCode).toBe(503);
     expect(json(g).error).toBe('assistant_resting');
+  });
+
+  it('truncates long history and sends only the 4 most recent entries to the model', async () => {
+    const { deps, calls } = makeDeps();
+    const history = ['u0', 'a0', 'u1', 'a1', 'u2', 'a2'].map((t, i) => ({ role: i % 2 ? 'assistant' : 'user', text: i === 5 ? 'y'.repeat(4000) : t }));
+    const r = await handle(event({ message: 'hi', history }), deps);
+    expect(r.statusCode).toBe(200);
+    const msgs = calls[0].messages;
+    expect(msgs.map((m: any) => m.content[0].text.slice(0, 2))).toEqual(['u1', 'a1', 'u2', 'yy', 'hi']);
+    expect(msgs[3].content[0].text).toHaveLength(1000);
   });
 
   it('Bedrock failure returns 502, refunds quota and stores no transcript', async () => {
