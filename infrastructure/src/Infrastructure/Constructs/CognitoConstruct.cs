@@ -8,6 +8,8 @@ internal class CognitoConstructProps : IStackProps
 {
     public string Name;
     public string DomainName;
+    /// <summary>CDK context turnstileEnabled=true. When false no pre-sign-up trigger is attached.</summary>
+    public bool TurnstileEnabled;
 }
 
 public class CognitoConstruct : Construct
@@ -108,6 +110,13 @@ public class CognitoConstruct : Construct
         });
 
         UserPool.AddTrigger(UserPoolOperation.CUSTOM_MESSAGE, customMessageLambda.Function);
+
+        if (props.TurnstileEnabled)
+        {
+            // AddTrigger also grants Cognito permission to invoke the function. Adding a trigger updates the pool in place.
+            var signupGuard = new SignupGuardLambda(this, "SignupGuardLambda", new SignupGuardLambdaProps { DomainName = props.DomainName });
+            UserPool.AddTrigger(UserPoolOperation.PRE_SIGN_UP, signupGuard.Function);
+        }
 
         // Add Cognito domain for hosted UI (required for LINK verification style)
         var userPoolDomain = new UserPoolDomain(this, "CognitoDomain", new UserPoolDomainProps

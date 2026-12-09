@@ -25,6 +25,7 @@ sealed class Program
         {
             DomainName = name,
             BudgetAlertEmail = (string)app.Node.TryGetContext("budgetAlertEmail"),
+            TurnstileEnabled = string.Equals(app.Node.TryGetContext("turnstileEnabled")?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
             Env = new Amazon.CDK.Environment
             {
                 Account = string.IsNullOrEmpty(account) ? System.Environment.GetEnvironmentVariable("CDK_DEFAULT_ACCOUNT") : account,
@@ -47,6 +48,12 @@ sealed class Program
         if (!Directory.Exists("./lambda/persona-chat/dist"))
         {
             throw new DirectoryNotFoundException("The folder './lambda/persona-chat/dist' does not exist. Run 'npm run build:persona-chat' first.");
+        }
+
+        var turnstile = app.Node.TryGetContext("turnstileEnabled")?.ToString();
+        if (string.Equals(turnstile, "true", StringComparison.OrdinalIgnoreCase) && !Directory.Exists("./lambda/signup-guard/dist"))
+        {
+            throw new DirectoryNotFoundException("The folder './lambda/signup-guard/dist' does not exist. Run 'npm run build:signup-guard' first.");
         }
 
         if (!Directory.Exists("./website/dist/website/browser"))

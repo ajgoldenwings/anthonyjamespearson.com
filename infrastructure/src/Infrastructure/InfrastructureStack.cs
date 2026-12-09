@@ -10,6 +10,7 @@ internal class InfrastructureStackProps : StackProps
     public string Name;
     public string DomainName;
     public string BudgetAlertEmail;
+    public bool TurnstileEnabled;
 }
 
 public class InfrastructureStack : Stack
@@ -27,7 +28,8 @@ public class InfrastructureStack : Stack
         var cognitoConstruct = new CognitoConstruct(this, "CognitoConstruct", new CognitoConstructProps
         {
             Name = props.Name,
-            DomainName = props.DomainName
+            DomainName = props.DomainName,
+            TurnstileEnabled = props.TurnstileEnabled
         });
 
         // AI persona chat backend. Created before the distribution because the CSP needs its API origin.
