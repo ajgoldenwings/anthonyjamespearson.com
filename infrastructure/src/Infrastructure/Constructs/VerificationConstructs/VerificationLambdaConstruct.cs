@@ -24,7 +24,7 @@ public class VerificationLambdaConstruct : Construct
         {
             Runtime = Runtime.DOTNET_10,
             Handler = "VerificationLambda::VerificationLambda.Function::FunctionHandler",
-            Code = Code.FromAsset("./lambda/verification/bin/Release/net10.0"),
+            Code = Code.FromAsset("./lambda/verification/publish"),
             Environment = new Dictionary<string, string>
             {
                 { "USER_POOL_ID", props.UserPool.UserPoolId },
