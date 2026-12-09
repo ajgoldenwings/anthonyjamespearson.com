@@ -56,12 +56,35 @@ public class CognitoConstruct : Construct
             RemovalPolicy = RemovalPolicy.DESTROY
         });
 
+        UserPoolClient = new UserPoolClient(this, "UserPoolClient", new UserPoolClientProps
+        {
+            UserPool = UserPool,
+            UserPoolClientName = $"{props.Name}-client",
+            AuthFlows = new AuthFlow
+            {
+                UserPassword = true,
+                UserSrp = true
+            },
+            PreventUserExistenceErrors = true,
+            OAuth = new OAuthSettings
+            {
+                Flows = new OAuthFlows
+                {
+                    ImplicitCodeGrant = true
+                },
+                CallbackUrls = new[] 
+                {
+                    $"https://{props.DomainName}/account/login"
+                }
+            }
+        });
+
         // Create verification Lambda and API
         var verificationLambda = new VerificationLambdaConstruct(this, "VerificationLambda", new VerificationLambdaConstructProps
         {
             Name = props.Name,
             WebsiteUrl = $"https://{props.DomainName}",
-            UserPool = UserPool
+            UserPoolClient = UserPoolClient
         });
 
         var verificationApi = new VerificationApiConstruct(this, "VerificationApi", new VerificationApiConstructProps
@@ -93,29 +116,6 @@ public class CognitoConstruct : Construct
             CognitoDomain = new CognitoDomainOptions
             {
                 DomainPrefix = props.Name.ToLower()
-            }
-        });
-
-        UserPoolClient = new UserPoolClient(this, "UserPoolClient", new UserPoolClientProps
-        {
-            UserPool = UserPool,
-            UserPoolClientName = $"{props.Name}-client",
-            AuthFlows = new AuthFlow
-            {
-                UserPassword = true,
-                UserSrp = true
-            },
-            PreventUserExistenceErrors = true,
-            OAuth = new OAuthSettings
-            {
-                Flows = new OAuthFlows
-                {
-                    ImplicitCodeGrant = true
-                },
-                CallbackUrls = new[] 
-                {
-                    $"https://{props.DomainName}/account/login"
-                }
             }
         });
 
