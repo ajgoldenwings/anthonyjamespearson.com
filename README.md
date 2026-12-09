@@ -90,6 +90,7 @@ The infrastructure is managed with AWS CDK (C#) and provisions:
 - **Cognito** - User Pool with email sign-up, SES email integration, and custom message triggers
 - **API Gateway** - REST API for email verification endpoint (`GET /verify`)
 - **Lambda (Verification)** - .NET 10 function that confirms Cognito sign-ups and marks emails as verified
+- **Lambda (Signup Guard)** - Node.js 24 pre-sign-up trigger that verifies a Cloudflare Turnstile CAPTCHA (off by default; setup in [docs/turnstile.md](docs/turnstile.md))
 - **Lambda (Custom Message)** - Node.js 24 inline function that generates HTML emails for verification and password reset
 
 ### Deploy
