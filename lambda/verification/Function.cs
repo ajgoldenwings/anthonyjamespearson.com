@@ -3,170 +3,110 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using System.Text.Json;
-using System.Linq;
+using System.Text.RegularExpressions;
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("VerificationLambda.Tests")]
 
 namespace VerificationLambda;
 
-public class Function
+public partial class Function
 {
+    internal const string InvalidLinkMessage = "This verification link is invalid or has expired. Please request a new code.";
+
     private readonly IAmazonCognitoIdentityProvider _cognitoClient;
-    private readonly string _userPoolId;
+    private readonly string _clientId;
     private readonly string _websiteUrl;
 
-    public Function()
+    public Function() : this(
+        new AmazonCognitoIdentityProviderClient(),
+        Environment.GetEnvironmentVariable("CLIENT_ID") ?? throw new Exception("CLIENT_ID not set"),
+        Environment.GetEnvironmentVariable("WEBSITE_URL") ?? throw new Exception("WEBSITE_URL not set"))
     {
-        _cognitoClient = new AmazonCognitoIdentityProviderClient();
-        _userPoolId = Environment.GetEnvironmentVariable("USER_POOL_ID") ?? throw new Exception("USER_POOL_ID not set");
-        _websiteUrl = Environment.GetEnvironmentVariable("WEBSITE_URL") ?? throw new Exception("WEBSITE_URL not set");
     }
+
+    internal Function(IAmazonCognitoIdentityProvider cognitoClient, string clientId, string websiteUrl)
+    {
+        _cognitoClient = cognitoClient;
+        _clientId = clientId;
+        _websiteUrl = websiteUrl;
+    }
+
+    // Cognito usernames here are UUIDs (email sign-in alias); the code is the 6-digit {####} code.
+    [GeneratedRegex(@"^[\w\-\.@+]{1,128}$")]
+    private static partial Regex UsernamePattern();
+
+    [GeneratedRegex(@"^\d{6}$")]
+    private static partial Regex CodePattern();
 
     public async Task<APIGatewayProxyResponse> FunctionHandler(APIGatewayProxyRequest request, ILambdaContext context)
     {
-        context.Logger.LogLine($"Verification request: {JsonSerializer.Serialize(request)}");
+        // Never log the request: it contains the confirmation code.
+        var query = request.QueryStringParameters;
+        if (query == null ||
+            !query.TryGetValue("username", out var username) || string.IsNullOrEmpty(username) ||
+            !query.TryGetValue("code", out var code) || string.IsNullOrEmpty(code))
+        {
+            return CreateResponse(400, "Missing username or code parameter");
+        }
+
+        if (!UsernamePattern().IsMatch(username) || !CodePattern().IsMatch(code))
+        {
+            return CreateResponse(400, InvalidLinkMessage);
+        }
 
         try
         {
-            // Extract query parameters
-            if (request.QueryStringParameters == null)
+            // ConfirmSignUp checks the code, so a guessed username alone cannot confirm an account.
+            // The pool auto-verifies email, so a successful confirmation also marks the email verified.
+            await _cognitoClient.ConfirmSignUpAsync(new ConfirmSignUpRequest
             {
-                return CreateResponse(400, "Missing query parameters");
-            }
-
-            if (!request.QueryStringParameters.TryGetValue("username", out var username) || string.IsNullOrEmpty(username))
-            {
-                return CreateResponse(400, "Missing username parameter");
-            }
-
-            if (!request.QueryStringParameters.TryGetValue("code", out var code) || string.IsNullOrEmpty(code))
-            {
-                return CreateResponse(400, "Missing code parameter");
-            }
-
-            // Skip the initial AdminGetUser check and just attempt the confirmation directly, handling the "already confirmed" error gracefully.
-            //// First, verify the code by getting user attributes
-            //var getUserRequest = new AdminGetUserRequest
-            //{
-            //    UserPoolId = _userPoolId,
-            //    Username = username
-            //};
-
-            //var getUserResponse = await _cognitoClient.AdminGetUserAsync(getUserRequest);
-            //
-            //// Check if user is already confirmed and email verified
-            //var emailVerifiedAttr = getUserResponse.UserAttributes.FirstOrDefault(a => a.Name == "email_verified");
-            //bool isEmailVerified = emailVerifiedAttr?.Value == "true";
-
-            //if (getUserResponse.UserStatus == UserStatusType.CONFIRMED && isEmailVerified)
-            //{
-            //    context.Logger.LogLine($"User already verified: {username}");
-
-            //    return new APIGatewayProxyResponse
-            //    {
-            //        StatusCode = 302,
-            //        Headers = new Dictionary<string, string>
-            //        {
-            //            { "Location", $"{_websiteUrl}/account/verification-success" }
-            //        }
-            //    };
-            //}
-
-            // Confirm the user if not already confirmed
-            //if (getUserResponse.UserStatus != UserStatusType.CONFIRMED)
-            //{
-            //    var confirmRequest = new AdminConfirmSignUpRequest
-            //    {
-            //        UserPoolId = _userPoolId,
-            //        Username = username
-            //    };
-
-            //    await _cognitoClient.AdminConfirmSignUpAsync(confirmRequest);
-            //    context.Logger.LogLine($"User confirmed: {username}");
-            //}
-
-            //// Always ensure email is marked as verified
-            //if (!isEmailVerified)
-            //{
-            //    var updateAttributesRequest = new AdminUpdateUserAttributesRequest
-            //    {
-            //        UserPoolId = _userPoolId,
-            //        Username = username,
-            //        UserAttributes = new List<AttributeType>
-            //        {
-            //            new AttributeType
-            //            {
-            //                Name = "email_verified",
-            //                Value = "true"
-            //            }
-            //        }
-            //    };
-
-            //    await _cognitoClient.AdminUpdateUserAttributesAsync(updateAttributesRequest);
-            //    context.Logger.LogLine($"Email verified for user: {username}");
-            //}
-
-            var confirmRequest = new AdminConfirmSignUpRequest
-            {
-                UserPoolId = _userPoolId,
-                Username = username
-            };
-
-            var updateAttributesRequest = new AdminUpdateUserAttributesRequest
-            {
-                UserPoolId = _userPoolId,
+                ClientId = _clientId,
                 Username = username,
-                UserAttributes = new List<AttributeType>
-                {
-                    new AttributeType
-                    {
-                        Name = "email_verified",
-                        Value = "true"
-                    }
-                }
-            };
-
-            context.Logger.LogLine($"Beginning to confirm and verify user...");
-
-            var adminConfirmSignUpAsync = _cognitoClient.AdminConfirmSignUpAsync(confirmRequest);
-            var adminUpdateUserAttributesAsync = _cognitoClient.AdminUpdateUserAttributesAsync(updateAttributesRequest);
-            await Task.WhenAll(adminConfirmSignUpAsync, adminUpdateUserAttributesAsync);
-
-            context.Logger.LogLine($"User confirmed: {username}");
-            context.Logger.LogLine($"Email verified for user: {username}");
-
-            // Redirect to success page
-            return new APIGatewayProxyResponse
-            {
-                StatusCode = 302,
-                Headers = new Dictionary<string, string>
-                {
-                    { "Location", $"{_websiteUrl}/account/verification-success" }
-                }
-            };
+                ConfirmationCode = code
+            });
+            context.Logger.LogLine("User confirmed");
+            return Redirect();
         }
-        catch (UserNotFoundException)
+        catch (NotAuthorizedException)
         {
-            context.Logger.LogLine("User not found");
-            return CreateResponse(400, "Verification Failed: User not found");
+            // Cognito answers this when the user is already CONFIRMED.
+            context.Logger.LogLine("User already confirmed");
+            return Redirect();
         }
         catch (Exception ex)
         {
-            context.Logger.LogLine($"Error: {ex.Message}");
-            return CreateResponse(400, "Verification Failed");
+            context.Logger.LogLine($"Verification failed: {ex.GetType().Name}");
+            return MapError(ex);
         }
     }
 
-    private APIGatewayProxyResponse CreateResponse(int statusCode, string message)
+    internal static APIGatewayProxyResponse MapError(Exception ex) => ex switch
     {
-        return new APIGatewayProxyResponse
+        UserNotFoundException => CreateResponse(400, "Verification Failed: User not found"),
+        CodeMismatchException or ExpiredCodeException or InvalidParameterException
+            => CreateResponse(400, InvalidLinkMessage),
+        TooManyRequestsException or TooManyFailedAttemptsException or LimitExceededException
+            => CreateResponse(429, "Too many attempts. Please try again later."),
+        _ => CreateResponse(500, "Verification failed. Please try again later.")
+    };
+
+    private APIGatewayProxyResponse Redirect() => new()
+    {
+        StatusCode = 302,
+        Headers = new Dictionary<string, string>
         {
-            StatusCode = statusCode,
-            Body = JsonSerializer.Serialize(new { message }),
-            Headers = new Dictionary<string, string>
-            {
-                { "Content-Type", "application/json" }
-            }
-        };
-    }
+            { "Location", $"{_websiteUrl}/account/verification-success" }
+        }
+    };
+
+    internal static APIGatewayProxyResponse CreateResponse(int statusCode, string message) => new()
+    {
+        StatusCode = statusCode,
+        Body = JsonSerializer.Serialize(new { message }),
+        Headers = new Dictionary<string, string>
+        {
+            { "Content-Type", "application/json" }
+        }
+    };
 }
