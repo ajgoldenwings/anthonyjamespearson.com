@@ -29,7 +29,7 @@ Not legal advice. These pages were drafted in plain English from `spec.md` and t
 ## For the owner or a lawyer to confirm
 - Minimum age: the pages state none. Decide on one (COPPA, GDPR-K) and whether to state it.
 - GDPR/UK GDPR and CCPA/CPRA: legal basis, access, deletion, objection and complaint rights, "do not sell/share" wording, and international transfer language (data is processed in the US).
-- Whether AWS needs to be named as a processor, and whether the AWS DPA applies to this account.
+- Whether AWS needs to be named as a processor, and whether the AWS DPA applies to this account. The same question applies to Cloudflare (Turnstile, sign-up bot check; named on the Privacy page under Data Sharing).
 - Notice and consent for the access token in `localStorage` and for Google Analytics cookies (a cookie banner may be required in some regions).
 - Whether the owner reading transcripts needs a stronger disclosure or a user acknowledgement at first use.
 - The liability limit, as-is disclaimer and governing-law wording (the existing governing-law clause is generic).

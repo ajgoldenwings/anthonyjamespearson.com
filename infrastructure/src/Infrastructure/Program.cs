@@ -25,7 +25,7 @@ sealed class Program
         {
             DomainName = name,
             BudgetAlertEmail = (string)app.Node.TryGetContext("budgetAlertEmail"),
-            TurnstileEnabled = string.Equals(app.Node.TryGetContext("turnstileEnabled")?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
+            TurnstileEnabled = IsTurnstileEnabled(app),
             Env = new Amazon.CDK.Environment
             {
                 Account = string.IsNullOrEmpty(account) ? System.Environment.GetEnvironmentVariable("CDK_DEFAULT_ACCOUNT") : account,
@@ -35,6 +35,10 @@ sealed class Program
         });
         app.Synth();
     }
+
+    /// <summary>On by default. Pass --context turnstileEnabled=false to deploy without the pre-sign-up trigger.</summary>
+    private static bool IsTurnstileEnabled(App app) =>
+        !string.Equals(app.Node.TryGetContext("turnstileEnabled")?.ToString(), "false", StringComparison.OrdinalIgnoreCase);
 
     private static void PreFlightChecklist(App app)
     {
@@ -50,8 +54,7 @@ sealed class Program
             throw new DirectoryNotFoundException("The folder './lambda/persona-chat/dist' does not exist. Run 'npm run build:persona-chat' first.");
         }
 
-        var turnstile = app.Node.TryGetContext("turnstileEnabled")?.ToString();
-        if (string.Equals(turnstile, "true", StringComparison.OrdinalIgnoreCase) && !Directory.Exists("./lambda/signup-guard/dist"))
+        if (IsTurnstileEnabled(app) && !Directory.Exists("./lambda/signup-guard/dist"))
         {
             throw new DirectoryNotFoundException("The folder './lambda/signup-guard/dist' does not exist. Run 'npm run build:signup-guard' first.");
         }
