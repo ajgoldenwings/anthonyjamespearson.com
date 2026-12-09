@@ -85,10 +85,14 @@
         }
       </fieldset>
 
+      @if (turnstileSiteKey) {
+        <app-turnstile [siteKey]="turnstileSiteKey" (tokenChange)="turnstileToken.set($event)" />
+      }
+
       <button
         type="submit"
         class="btn btn-neutral mt-4"
-        [disabled]="isLoading()"
+        [disabled]="submitBlocked()"
       >
         @if (isLoading()) {
           <span class="loading loading-spinner"></span>

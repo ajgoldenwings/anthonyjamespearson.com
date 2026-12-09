@@ -47,7 +47,7 @@ export class AuthService {
     }
   }
 
-  async signUp(email: string, password: string): Promise<{ success: boolean; message: string; autoLogin?: boolean }> {
+  async signUp(email: string, password: string, turnstileToken = ''): Promise<{ success: boolean; message: string; autoLogin?: boolean }> {
     try {
       // Validate environment configuration
       if (!environment.aws.userPoolClientId) {
@@ -76,7 +76,9 @@ export class AuthService {
             Name: 'email',
             Value: email
           }
-        ]
+        ],
+        // ValidationData (not ClientMetadata) is the field Cognito documents for the pre-sign-up trigger.
+        ...(turnstileToken ? { ValidationData: [{ Name: 'turnstileToken', Value: turnstileToken }] } : {})
       });
 
       console.log('📤 Sending SignUpCommand to Cognito...');
@@ -124,6 +126,10 @@ export class AuthService {
         errorMessage = 'Password does not meet requirements. Must be at least 8 characters with uppercase, lowercase, number, and symbol.';
       } else if (error.name === 'InvalidParameterException') {
         errorMessage = 'Invalid email or password format.';
+      } else if (error.name === 'UserLambdaValidationException') {
+        // Cognito wraps the pre-sign-up message: "PreSignUp failed with error <message>."
+        errorMessage = (error.message || '').replace(/^PreSignUp failed with error\s*/, '').replace(/\.\.$/, '.')
+          || 'Sign up could not be verified. Please try again.';
       }
 
       return {

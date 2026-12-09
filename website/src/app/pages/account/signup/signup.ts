@@ -1,15 +1,17 @@
-import { Component, signal, inject, effect, untracked } from '@angular/core';
+import { Component, signal, computed, inject, effect, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../services/auth.service';
 import { SignupStateService } from '../../../services/signup-state.service';
 import { AccountCard } from '../../../components/account-card/account-card';
+import { Turnstile } from '../../../components/turnstile/turnstile';
+import { environment } from '../../../../environments/environment';
 
 @Component({
   selector: 'app-signup',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, AccountCard],
+  imports: [CommonModule, RouterLink, FormsModule, AccountCard, Turnstile],
   templateUrl: './signup.html'
 })
 export class Signup {
@@ -18,6 +20,12 @@ export class Signup {
   password = signal('');
   confirmPassword = signal('');
   termsAccepted = signal(false);
+
+  // Turnstile: the widget is hidden (and not required) when no site key is configured.
+  turnstileSiteKey = environment.turnstileSiteKey; // not readonly so tests can set it
+  turnstileToken = signal('');
+  private turnstile = viewChild(Turnstile);
+  submitBlocked = computed(() => this.isLoading() || (!!this.turnstileSiteKey && !this.turnstileToken()));
 
   // UI state signals
   errorMessage = signal('');
@@ -70,6 +78,7 @@ export class Signup {
     this.isLoading.set(false);
     this.signupComplete.set(false);
     this.formSubmitted.set(false);
+    this.turnstileToken.set('');
   }
 
   // Validate email format
@@ -98,6 +107,8 @@ export class Signup {
       email: this.email(),
       hasPassword: !!this.password()
     });
+
+    if (this.submitBlocked()) return;
 
     this.errorMessage.set('');
     this.successMessage.set('');
@@ -143,7 +154,8 @@ export class Signup {
 
     const result = await this.authService.signUp(
       this.email(),
-      this.password()
+      this.password(),
+      this.turnstileToken()
     );
 
     this.isLoading.set(false);
@@ -162,6 +174,8 @@ export class Signup {
     } else {
       console.log('❌ Signup failed:', result.message);
       this.errorMessage.set(result.message);
+      // Tokens are single-use, so a failed attempt needs a fresh one.
+      this.turnstile()?.reset();
     }
   }
 
