@@ -1,5 +1,5 @@
-import { Component, OnInit } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, inject } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { ArticleService } from '../../services/article.service';
 import { Article } from '../../models/article.model';
@@ -13,6 +13,7 @@ import { Meta, Title } from '@angular/platform-browser';
 })
 export class Home implements OnInit {
   latestArticle: Article | null = null;
+  accountDeleted = inject(ActivatedRoute).snapshot.queryParamMap.get('accountDeleted') === 'true';
 
   constructor(
     private articleService: ArticleService,

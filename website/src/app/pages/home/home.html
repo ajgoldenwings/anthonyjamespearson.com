@@ -1,4 +1,9 @@
 <div class="container">
+  @if (accountDeleted) {
+    <div role="status" class="alert alert-success mt-4">
+      <span>Your account and chat history have been deleted.</span>
+    </div>
+  }
   <section class="flex items-center min-h-[calc(100vh-9rem)]">
     <article class="prose prose-lg sm:prose-2xl">
       <h1 class="font-bold tracking-tight">

@@ -1,5 +1,7 @@
 import { Injectable, signal, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import {
   CognitoIdentityProviderClient,
   SignUpCommand,
@@ -26,6 +28,7 @@ export class AuthService {
   public currentUser = signal<User | null>(null);
   public isAuthenticated = signal<boolean>(false);
   private platformId = inject(PLATFORM_ID);
+  private http = inject(HttpClient);
   private isBrowser: boolean;
 
   constructor() {
@@ -221,6 +224,29 @@ export class AuthService {
     } catch (error) {
       console.error('Failed to load user info:', error);
       this.signOut();
+    }
+  }
+
+  /** DELETE /account on the same API as the chat (chatApiUrl ends in /chat). Signs out locally on success. */
+  async deleteAccount(): Promise<{ success: boolean; message: string }> {
+    const base = environment.chatApiUrl.replace(/\/chat$/, '');
+    const token = this.accessToken();
+    if (!base || !token) {
+      return { success: false, message: 'Please sign in again, then retry.' };
+    }
+    try {
+      await firstValueFrom(this.http.delete(`${base}/account`, {
+        headers: { Authorization: `Bearer ${token}` },
+        body: { confirm: 'DELETE' }
+      }));
+      this.signOut();
+      return { success: true, message: 'Your account and chat history have been deleted.' };
+    } catch (e) {
+      const status = e instanceof HttpErrorResponse ? e.status : 0;
+      const message = status === 401
+        ? 'Your session has expired. Please sign in again, then retry.'
+        : 'We could not delete your account. Nothing was removed, please try again.';
+      return { success: false, message };
     }
   }
 

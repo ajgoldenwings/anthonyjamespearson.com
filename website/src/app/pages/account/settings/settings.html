@@ -66,6 +66,44 @@
         Logout
       </button>
     </fieldset>
+
+    <section class="mt-8 rounded-box border border-error/50 p-4" aria-labelledby="delete-account-heading">
+      <h2 id="delete-account-heading" class="text-lg font-bold text-error">Delete account</h2>
+      <p class="py-2 text-sm">
+        This permanently deletes your account, your AI chat history and your usage counters. It happens immediately,
+        there are no backups, and it cannot be undone.
+      </p>
+      <form (ngSubmit)="onDeleteAccount()" class="fieldset">
+        <label class="label" for="delete-confirm">Type DELETE to confirm</label>
+        <input
+          id="delete-confirm"
+          name="deleteConfirm"
+          type="text"
+          class="input w-full"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-describedby="delete-help"
+          [ngModel]="deleteConfirm()"
+          (ngModelChange)="deleteConfirm.set($event)"
+          [disabled]="isDeleting()"
+        />
+        <p id="delete-help" class="text-xs pt-1">Capital letters, exactly as shown.</p>
+        @if (deleteError()) {
+          <div #deleteErrorEl tabindex="-1" role="alert" class="alert alert-error mt-3">
+            <span>{{ deleteError() }}</span>
+          </div>
+        }
+        <button type="submit" class="btn btn-error mt-3" [disabled]="!canDelete()">
+          @if (isDeleting()) {
+            <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+            Deleting...
+          } @else {
+            Delete my account
+          }
+        </button>
+      </form>
+    </section>
   } @else {
     <div class="text-center py-8">
       <span class="loading loading-spinner loading-lg"></span>

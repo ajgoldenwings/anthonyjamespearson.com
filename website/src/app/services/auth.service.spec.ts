@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { AuthService } from './auth.service';
 import { environment } from '../../environments/environment';
 
 function create(send: (cmd: { input: unknown }) => Promise<unknown>) {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
   environment.aws.userPoolClientId = 'client-id'; // local environment.ts leaves it empty
-  TestBed.configureTestingModule({});
+  TestBed.configureTestingModule({ providers: [provideHttpClient()] });
   const service = TestBed.inject(AuthService);
   (service as unknown as { client: { send: typeof send } }).client = { send };
   return service;
