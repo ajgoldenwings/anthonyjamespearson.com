@@ -1,0 +1,22 @@
+{
+  "name": "account-delete",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lambda for self-service account deletion (DELETE /account)",
+  "scripts": {
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.985.0",
+    "@aws-sdk/client-dynamodb": "^3.985.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
