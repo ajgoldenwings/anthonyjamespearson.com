@@ -190,7 +190,8 @@ public class PersonaChatConstruct : Construct
             Authorizer = authorizer
         });
 
-        AddAccountDelete(props, api, authorizer, countersTable, transcriptsTable);
+        // RouteSettings names the route by key, so the stage must update after the route exists.
+        stage.Node.AddDependency(AddAccountDelete(props, api, authorizer, countersTable, transcriptsTable));
 
         ApiOrigin = api.ApiEndpoint;
 
@@ -208,7 +209,7 @@ public class PersonaChatConstruct : Construct
     /// Scan/BatchWriteItem on counters (hash-only table, so no Query), AdminDeleteUser on this pool only.
     /// The user comes only from the JWT authorizer claims.
     /// </summary>
-    private void AddAccountDelete(PersonaChatConstructProps props, HttpApi api, HttpJwtAuthorizer authorizer, Table countersTable, Table transcriptsTable)
+    private HttpRoute[] AddAccountDelete(PersonaChatConstructProps props, HttpApi api, HttpJwtAuthorizer authorizer, Table countersTable, Table transcriptsTable)
     {
         var logGroup = new LogGroup(this, "AccountDeleteLogGroup", new LogGroupProps
         {
@@ -270,7 +271,7 @@ public class PersonaChatConstruct : Construct
             }
         });
 
-        api.AddRoutes(new AddRoutesOptions
+        return api.AddRoutes(new AddRoutesOptions
         {
             Path = "/account",
             Methods = [Amazon.CDK.AWS.Apigatewayv2.HttpMethod.DELETE],
