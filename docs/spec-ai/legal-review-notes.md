@@ -21,10 +21,10 @@ Not legal advice. These pages were drafted in plain English from `spec.md` and t
 - The Privacy page tells users to request early deletion through the site's social media links. The owner must act on such requests (spec target: within 30 days) using `scripts/delete-user-transcripts <sub>` (dry run by default; `--execute` deletes). See the runbook in `lambda/persona-chat/README.md`.
 
 ## Gaps found
-- The spec says deleting a Cognito account should also delete its transcripts. That is not implemented in the code on this branch, and the Privacy page does NOT promise it. Add the cascade, or keep the page as is.
+- CLOSED (December 9, 2026): deleting an account now deletes its transcripts. Settings has a Delete account section that calls `DELETE /account` (`lambda/account-delete`), which deletes the user's transcripts and usage counters and then the Cognito user. The Privacy page says so. No backups exist (PITR off).
 - The spec says the `/chat` page links to the Privacy section. That page is not on this branch. Link it to `/privacy#ai-chat` when it lands.
 - The spec mentions a "contact page". The site has none, so the pages point to the social media links, as the existing pages do.
-- The existing Privacy page already claims users can delete their account. The Settings page has no delete option, so check that claim.
+- CLOSED (December 9, 2026): the Privacy page's account-deletion claim is now backed by the Delete account section in Settings.
 
 ## For the owner or a lawyer to confirm
 - Minimum age: the pages state none. Decide on one (COPPA, GDPR-K) and whether to state it.

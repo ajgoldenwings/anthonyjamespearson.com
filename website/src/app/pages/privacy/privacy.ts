@@ -5,5 +5,5 @@ import { Component } from '@angular/core';
   templateUrl: './privacy.html',
 })
 export class Privacy {
-  lastUpdated: string = 'December 8, 2026';
+  lastUpdated: string = 'December 9, 2026';
 }
