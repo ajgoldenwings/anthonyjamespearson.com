@@ -161,13 +161,13 @@ public class PersonaChatConstruct : Construct
             CorsPreflight = new CorsPreflightOptions
             {
                 AllowOrigins = [$"https://{props.DomainName}"],
-                AllowMethods = [CorsHttpMethod.POST, CorsHttpMethod.OPTIONS],
+                AllowMethods = [CorsHttpMethod.POST, CorsHttpMethod.DELETE, CorsHttpMethod.OPTIONS],
                 AllowHeaders = ["authorization", "content-type"],
                 MaxAge = Duration.Hours(1)
             }
         });
 
-        _ = new HttpStage(this, "DefaultStage", new HttpStageProps
+        var stage = new HttpStage(this, "DefaultStage", new HttpStageProps
         {
             HttpApi = api,
             AutoDeploy = true,
@@ -176,6 +176,12 @@ public class PersonaChatConstruct : Construct
             Throttle = new ThrottleSettings { RateLimit = 2, BurstLimit = 5 }
         });
 
+        // Tighter per-route throttle for the rarely used, destructive account deletion route.
+        ((CfnStage)stage.Node.DefaultChild).RouteSettings = new Dictionary<string, object>
+        {
+            ["DELETE /account"] = new Dictionary<string, object> { ["ThrottlingRateLimit"] = 1, ["ThrottlingBurstLimit"] = 2 }
+        };
+
         api.AddRoutes(new AddRoutesOptions
         {
             Path = "/chat",
@@ -183,6 +189,8 @@ public class PersonaChatConstruct : Construct
             Integration = new HttpLambdaIntegration("ChatIntegration", function),
             Authorizer = authorizer
         });
+
+        AddAccountDelete(props, api, authorizer, countersTable, transcriptsTable);
 
         ApiOrigin = api.ApiEndpoint;
 
@@ -193,6 +201,82 @@ public class PersonaChatConstruct : Construct
         });
 
         AddBudget(props, role, function);
+    }
+
+    /// <summary>
+    /// DELETE /account (self-service account deletion). Own Lambda and role: Query/BatchWriteItem on transcripts,
+    /// Scan/BatchWriteItem on counters (hash-only table, so no Query), AdminDeleteUser on this pool only.
+    /// The user comes only from the JWT authorizer claims.
+    /// </summary>
+    private void AddAccountDelete(PersonaChatConstructProps props, HttpApi api, HttpJwtAuthorizer authorizer, Table countersTable, Table transcriptsTable)
+    {
+        var logGroup = new LogGroup(this, "AccountDeleteLogGroup", new LogGroupProps
+        {
+            LogGroupName = "/aws/lambda/account-delete",
+            Retention = RetentionDays.TWO_WEEKS,
+            RemovalPolicy = RemovalPolicy.DESTROY
+        });
+
+        var role = new Role(this, "AccountDeleteRole", new RoleProps
+        {
+            AssumedBy = new ServicePrincipal("lambda.amazonaws.com"),
+            InlinePolicies = new Dictionary<string, PolicyDocument>
+            {
+                ["account-delete"] = new PolicyDocument(new PolicyDocumentProps
+                {
+                    Statements =
+                    [
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["logs:CreateLogStream", "logs:PutLogEvents"],
+                            Resources = [logGroup.LogGroupArn, $"{logGroup.LogGroupArn}:*"]
+                        }),
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["dynamodb:Query", "dynamodb:BatchWriteItem"],
+                            Resources = [transcriptsTable.TableArn]
+                        }),
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["dynamodb:Scan", "dynamodb:BatchWriteItem"],
+                            Resources = [countersTable.TableArn]
+                        }),
+                        new PolicyStatement(new PolicyStatementProps
+                        {
+                            Actions = ["cognito-idp:AdminDeleteUser"],
+                            Resources = [props.UserPool.UserPoolArn]
+                        })
+                    ]
+                })
+            }
+        });
+
+        var function = new Function(this, "AccountDeleteFunction", new FunctionProps
+        {
+            FunctionName = "account-delete",
+            Runtime = Runtime.NODEJS_24_X,
+            Handler = "index.handler",
+            // Built by `npm run build:account-delete` (esbuild bundle).
+            Code = Code.FromAsset("./lambda/account-delete/dist"),
+            Role = role,
+            MemorySize = 256,
+            Timeout = Duration.Seconds(30),
+            LogGroup = logGroup,
+            Environment = new Dictionary<string, string>
+            {
+                { "COUNTERS_TABLE", countersTable.TableName },
+                { "TRANSCRIPTS_TABLE", transcriptsTable.TableName },
+                { "USER_POOL_ID", props.UserPool.UserPoolId }
+            }
+        });
+
+        api.AddRoutes(new AddRoutesOptions
+        {
+            Path = "/account",
+            Methods = [Amazon.CDK.AWS.Apigatewayv2.HttpMethod.DELETE],
+            Integration = new HttpLambdaIntegration("AccountDeleteIntegration", function),
+            Authorizer = authorizer
+        });
     }
 
     private Table NewTable(string id, string name, string partitionKey, string sortKey)
